@@ -30,13 +30,14 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(HERE, '.env')
 LOG_PATH = os.path.join(HERE, 'deploy-pull.log')
+ETAG_PATH = os.path.join(HERE, 'deploy-pull.etag')
 LOG_MAX_BYTES = 1024 * 1024
 BACKUP_DIR = os.path.join(HERE, 'deploy-backup')
 
 # Файли репозиторію, які не потрібні на бойовому сервері
 SKIP = ('.gitignore', '.gitattributes', 'README.md', 'HANDOFF.md', 'run.bat', '.env.example')
 # Живуть тільки на сервері — ніколи не перезаписуємо
-NEVER = ('.env', 'leads.db', 'bot.log', 'deploy-pull.log')
+NEVER = ('.env', 'leads.db', 'bot.log', 'deploy-pull.log', 'deploy-pull.etag')
 RESTART_TRIGGERS = {'bot.py', 'handlers.py', 'keyboards.py', 'config.py', 'db.py', 'requirements.txt'}
 
 
@@ -127,16 +128,21 @@ def for_disk(name, blob):
     return blob
 
 
-def api(env, path, raw=False):
+def api(env, path, raw=False, etag=None):
     url = 'https://api.github.com/repos/%s/%s' % (env.get('GH_REPO', ''), path)
     req = urllib.request.Request(url)
     if env.get('GH_TOKEN'):
         req.add_header('Authorization', 'Bearer ' + env['GH_TOKEN'])
+    if etag:
+        req.add_header('If-None-Match', etag)
     req.add_header('Accept', 'application/vnd.github.raw' if raw else 'application/vnd.github+json')
     req.add_header('User-Agent', 'zentra-bot-deploy')
     with urllib.request.urlopen(req, timeout=60) as r:
         data = r.read()
-    return data if raw else json.loads(data.decode('utf-8'))
+        new_etag = r.headers.get('ETag')
+    if raw:
+        return data
+    return json.loads(data.decode('utf-8')), new_etag
 
 
 def main():
@@ -147,8 +153,22 @@ def main():
         return
     branch = env.get('GH_BRANCH') or 'main'
 
+    cur_etag = None
+    if not dry and os.path.exists(os.path.join(HERE, 'bot.py')) and os.path.exists(ETAG_PATH):
+        try:
+            with io.open(ETAG_PATH, 'r', encoding='utf-8') as f:
+                cur_etag = f.read().strip() or None
+        except Exception:
+            cur_etag = None
+
     try:
-        items = api(env, 'contents?ref=%s' % branch)
+        items, new_etag = api(env, 'contents?ref=%s' % branch, etag=cur_etag)
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            log('Змін немає (304)')
+            return
+        log('Не прочитав репозиторій: %s' % e)
+        return
     except Exception as e:
         log('Не прочитав репозиторій: %s' % e)
         return
@@ -238,6 +258,13 @@ def main():
             updated.append('бот перезапущено')
         except Exception as e:
             failed.append('перезапуск не вийшов: %s' % e)
+
+    if not dry and not failed and new_etag:
+        try:
+            with io.open(ETAG_PATH, 'w', encoding='utf-8') as f:
+                f.write(new_etag)
+        except Exception:
+            pass
 
     if not updated and not failed:
         log('Змін немає')
