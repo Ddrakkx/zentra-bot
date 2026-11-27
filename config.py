@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 import logging
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 log = logging.getLogger(__name__)
+BASE_DIR = Path(__file__).resolve().parent
 
 
 @dataclass(frozen=True)
@@ -25,7 +27,7 @@ def _parse_chat_ids(raw: str) -> tuple[int, ...]:
 
 
 def load_config() -> Config:
-    load_dotenv()
+    load_dotenv(BASE_DIR / ".env")
     token = os.getenv("BOT_TOKEN", "").strip()
     if not token:
         raise RuntimeError("Не задан BOT_TOKEN в .env")
@@ -39,12 +41,15 @@ def load_config() -> Config:
     thread_id = int(raw_thread) if raw_thread else None
 
     always_plural = os.getenv("ALWAYS_PLURAL_REPLY", "false").strip().lower() in ("1", "true", "yes", "on")
-    db_path = os.getenv("DB_PATH", "leads.db").strip() or "leads.db"
+    db_raw = os.getenv("DB_PATH", "leads.db").strip() or "leads.db"
+    db_path = Path(db_raw)
+    if not db_path.is_absolute():
+        db_path = BASE_DIR / db_path
 
     return Config(
         bot_token=token,
         admin_chat_ids=admin_ids,
         admin_thread_id=thread_id,
         always_plural_reply=always_plural,
-        db_path=db_path,
+        db_path=str(db_path),
     )

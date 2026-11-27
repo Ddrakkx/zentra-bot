@@ -32,7 +32,8 @@ echo [2/4] Ostanovka starogo ekzemplyara i sozdanie avtozagruzki...
 call "%~dp0stop.bat"
 
 echo @echo off> "%LAUNCHER%"
-echo start "" /min "%~dp0.venv\Scripts\pythonw.exe" "%~dp0bot.py">> "%LAUNCHER%"
+echo cd /d "%~dp0">> "%LAUNCHER%"
+echo start "" /min /d "%~dp0" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0bot.py">> "%LAUNCHER%"
 if not exist "%LAUNCHER%" (
     echo OSHIBKA: ne udalos sozdat "%LAUNCHER%"
     pause
@@ -41,7 +42,7 @@ if not exist "%LAUNCHER%" (
 echo Sozdan avtozapusk: %LAUNCHER%
 
 echo [3/4] Zapusk bota...
-start "" /min "%~dp0.venv\Scripts\pythonw.exe" "%~dp0bot.py"
+start "" /min /d "%~dp0" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0bot.py"
 
 echo [4/4] Nastroyka avtoobnovleniya s GitHub (kazhdye 5 minut)...
 findstr /b "GH_REPO=" "%~dp0.env" >nul 2>nul
