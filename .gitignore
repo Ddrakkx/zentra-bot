@@ -1,0 +1,8 @@
+.venv/
+.env
+*.db
+*.log
+*.log.*
+deploy-backup/
+__pycache__/
+.pytest_cache/
